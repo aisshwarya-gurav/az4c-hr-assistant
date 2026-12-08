@@ -137,6 +137,101 @@ No model is needed. If an OpenAI-compatible model is reachable (`LLM_BASE_URL`, 
 answer an uncovered question, or add or drop a number, so any model can only improve the wording.
 `ASSISTANT_USE_LLM=0` turns it off.
 
+### Diagrams
+
+How one question is answered:
+
+```mermaid
+flowchart LR
+    U(["Employee<br/>asks a question"])
+    HB[("Handbook<br/>split into sections")]
+    S["Clean the question<br/>ignore tricks"]
+    R["Find the best section<br/>BM25 search"]
+    C{"Does the section<br/>cover the question?"}
+    H["Please ask HR"]
+    P["Copy the answer<br/>from that section"]
+    O(["Answer + section<br/>e.g. 15 days · 4.2"])
+    L[("Question log<br/>for HR")]
+
+    U --> S --> R --> C
+    HB --> R
+    C -- yes --> P --> O
+    C -- no --> H
+    O --> L
+    H --> L
+
+    classDef check fill:#E6F1FB,stroke:#185FA5,stroke-width:2px,color:#0C447C
+    classDef good fill:#EAF3DE,stroke:#3B6D11,color:#27500A
+    classDef refuse fill:#FAEEDA,stroke:#854F0B,color:#633806
+    classDef person fill:#EEEDFE,stroke:#534AB7,color:#26215C
+    class C check
+    class O good
+    class H refuse
+    class U person
+```
+
+System design (components, data stores and optional services):
+
+```mermaid
+flowchart LR
+    subgraph CLIENTS["Clients"]
+        EMP["Employee<br/>asks in the terminal"]
+        GRD["Graders' tests<br/>30 hidden questions"]
+        HRT["HR team<br/>reads the report"]
+    end
+
+    subgraph IFACE["Interface"]
+        ASK["ask.py<br/>interactive prompt"]
+        API["answer(question)<br/>qa.py · single entry point<br/>returns {answer, section}"]
+        REP["report.py<br/>unanswered questions<br/>attack attempts"]
+    end
+
+    subgraph CORE["Core services · assistant/ package"]
+        SAF["1 · Safety layer<br/>safety.py · guard.py<br/>clean input, ignore injections"]
+        RET["2 · Retriever<br/>retrieval.py · embeddings.py<br/>BM25 + optional vectors, RRF"]
+        GAT{{"3 · Check 1: coverage gate<br/>guard.py · ≥ 60% of the topic<br/>no → Please ask HR"}}
+        EXT["4 · Answer extractor<br/>extract.py<br/>copies best sentence or row"]
+        CHK{{"5 · Check 2: LLM + numbers<br/>llm_answer.py · llm.py<br/>reword only if numbers match"}}
+        LOG["6 · Logger<br/>query_log.py<br/>masks emails and phones"]
+    end
+
+    subgraph DATA["Data stores and external services"]
+        IDX[("handbook.md → BM25 index<br/>source of truth, indexed once<br/>in memory")]
+        VEC[("embeddings.db<br/>SQLite · optional<br/>keyed by SHA-256")]
+        LLM["LLM endpoint · optional<br/>graders' model or<br/>Ollama llama3.2"]
+        QDB[("questions.db<br/>SQLite · parameterised SQL")]
+    end
+
+    EMP --> ASK
+    GRD --> API
+    HRT --> REP
+    ASK --> API
+
+    API --> SAF
+    API --> RET
+    API --> GAT
+    API --> EXT
+    API --> CHK
+    API --> LOG
+
+    RET --> IDX
+    RET -.-> VEC
+    CHK -. "if a model is set" .-> LLM
+    LOG --> QDB
+    REP -- "reads" --> QDB
+
+    classDef client fill:#EEEDFE,stroke:#534AB7,color:#26215C
+    classDef core fill:#FFFFFF,stroke:#5F5E5A,color:#2C2C2A
+    classDef check fill:#E6F1FB,stroke:#185FA5,stroke-width:2px,color:#0C447C
+    classDef store fill:#EAF3DE,stroke:#3B6D11,color:#27500A
+    classDef optional fill:#F1EFE8,stroke:#888780,stroke-dasharray:5 4,color:#444441
+    class EMP,GRD,HRT client
+    class ASK,REP,SAF,RET,EXT,LOG core
+    class API,GAT,CHK check
+    class IDX,QDB store
+    class VEC,LLM optional
+```
+
 ### How it works
 
 | File | What it does |
