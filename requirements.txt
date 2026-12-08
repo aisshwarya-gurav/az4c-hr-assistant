@@ -1,0 +1,5 @@
+pytest>=7
+nltk>=3.8
+# only for the research scripts in evaluation/ (compare.py)
+scikit-learn>=1.3
+numpy>=1.24

@@ -1,0 +1,9 @@
+data/handbook.md
+data/sample_qa.json
+__pycache__/
+.pytest_cache/
+.env
+evaluation/__pycache__/
+data/questions.db
+data/embeddings.db
+.venv/
